@@ -80,10 +80,32 @@ def look(url):
     return found, sites
 
 
+def belongs(name, slug):
+    """Whether a booking page's address names this restaurant, by whole words: "antoya" isn't "Anto"."""
+    key, words = flat(name), [w for w in slug.split("-") if w]
+    runs = {flat("".join(words[a:b])) for a in range(len(words)) for b in range(a + 1, len(words) + 1)}
+    whole = flat(re.sub(r"-(new-york.*|nyc?|reservations.*|brooklyn)$", "", slug))
+    if re.fullmatch(re.escape(key) + r"(ny|nyc|newyork|brooklyn|soho|westvillage)", flat(slug)):
+        return True
+    return key in runs or (len(whole) > 4 and key.startswith(whole))
+
+
+def tidy(places):
+    """Drops a page that doesn't name the place, or that several addresses share, since it may be another branch's."""
+    shared = collections.defaultdict(set)
+    for key, (site, page) in places.items():
+        shared[page].add(key.split("|")[-1])
+    for key, (site, page) in places.items():
+        slug = page.rsplit("/", 1)[-1]
+        if page and (len(shared[page]) > 1 or not (slug.isdigit() or belongs(key.split("|")[0], slug))):
+            places[key] = [site, ""]
+    return places
+
+
 def choose(name, found, sites, alone):
     """The booking site and page for one restaurant. The page is left out unless it clearly belongs to it."""
     key = flat(name)
-    match = [(s, l) for (s, l), slug in found.items() if not slug.isdigit() and (key in flat(slug) or (len(flat(slug)) > 4 and flat(slug) in key))]
+    match = [(s, l) for (s, l), slug in found.items() if not slug.isdigit() and belongs(name, slug)]
     # "wollenskys-grill" also contains part of its neighbour's name: prefer the closest length
     match.sort(key=lambda m: abs(len(flat(found[m])) - len(key)))
     near = [m for m in match if len(flat(found[m])) == len(flat(found[match[0]]))] if match else []
@@ -128,6 +150,7 @@ def main():
                 if pick:
                     after[f"{row[0]}|{row[2]}"] = pick
                     tally[pick[0] + (" page" if pick[1] else " only")] += 1
+    after = tidy(after)
     print(len(rows), "places,", len(by_url), "websites,", len(after), "with a booking site")
     for what, count in tally.most_common():
         print(count, what)
