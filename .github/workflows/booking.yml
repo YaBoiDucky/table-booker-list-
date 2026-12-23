@@ -1,0 +1,26 @@
+name: Find booking links
+on:
+  schedule:
+    - cron: "17 9 * * 1"   # Mondays
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [find_booking.py, ordinary.json, .github/workflows/booking.yml]
+permissions:
+  contents: write
+concurrency: booking
+jobs:
+  find:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 find_booking.py
+      - name: Save the links
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add booking.json
+          git diff --cached --quiet && exit 0
+          git commit -m "Update booking links"
+          git pull --rebase && git push
